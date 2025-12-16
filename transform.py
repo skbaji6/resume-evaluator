@@ -95,6 +95,61 @@ def transform_parsed_data(parsed_data: Dict) -> Dict:
         return parsed_data
 
 
+def normalize_keyword_entry(entry):
+    """Normalize a single keyword entry to a dict with 'keyword' and 'level'.
+
+    Accepts either a string or a dict/object. Returns a dict.
+    """
+    try:
+        if entry is None:
+            return None
+        # If it's already a dict with 'keyword', keep values
+        if isinstance(entry, dict):
+            return {"keyword": entry.get("keyword") or entry.get("name") or "", "level": entry.get("level")}
+
+        # If it's a pydantic model-like object with attribute 'keyword'
+        if hasattr(entry, "keyword"):
+            return {"keyword": getattr(entry, "keyword"), "level": getattr(entry, "level", None)}
+
+        # Fallback: stringify
+        return {"keyword": str(entry), "level": None}
+    except Exception:
+        return {"keyword": str(entry), "level": None}
+
+
+def normalize_keywords_list(keywords_list):
+    """Normalize a list of keywords where each item can be a string or object into list of dicts.
+
+    Returns a list of dicts with keys 'keyword' and 'level'.
+    """
+    normalized = []
+    if not keywords_list:
+        return []
+    if isinstance(keywords_list, str):
+        # single comma-separated string
+        keywords_list = [k.strip() for k in keywords_list.split(",") if k.strip()]
+
+    for k in keywords_list:
+        nk = normalize_keyword_entry(k)
+        if nk:
+            normalized.append(nk)
+    return normalized
+
+
+def extract_keyword_text(k):
+    """Return the keyword string from various possible representations."""
+    try:
+        if k is None:
+            return ""
+        if isinstance(k, dict):
+            return k.get("keyword", "")
+        if hasattr(k, "keyword"):
+            return getattr(k, "keyword")
+        return str(k)
+    except Exception:
+        return str(k)
+
+
 def extract_domain_from_url(url: str) -> str:
     try:
         if "://" in url:
@@ -302,10 +357,15 @@ def transform_skills(skills_list: List) -> List[Dict]:
                     {
                         "name": item.get("category", ""),
                         "level": None,
-                        "keywords": item.get("keywords", []),
+                        # normalize keywords to list of {keyword, level}
+                        "keywords": normalize_keywords_list(item.get("keywords", [])),
                     }
                 )
             else:
+                # if item has keywords, normalize them
+                if "keywords" in item:
+                    item = item.copy()
+                    item["keywords"] = normalize_keywords_list(item.get("keywords", []))
                 transformed.append(item)
     return transformed
 
@@ -354,10 +414,12 @@ def transform_skills_comprehensive(parsed_data: Dict) -> List[Dict]:
                 {
                     "name": "Programming Languages",
                     "level": None,
-                    "keywords": parsed_data["skills"],
+                    # normalize string list into objects
+                    "keywords": normalize_keywords_list(parsed_data["skills"]),
                 }
             )
         else:
+            # transform_skills will normalize dict-based categories
             skills.extend(transform_skills(parsed_data["skills"]))
 
     skill_categories = {
@@ -369,8 +431,17 @@ def transform_skills_comprehensive(parsed_data: Dict) -> List[Dict]:
     for field, category_name in skill_categories.items():
         if field in parsed_data and isinstance(parsed_data[field], list):
             skills.append(
-                {"name": category_name, "level": None, "keywords": parsed_data[field]}
+                {
+                    "name": category_name,
+                    "level": None,
+                    "keywords": normalize_keywords_list(parsed_data[field]),
+                }
             )
+
+    # Final normalization: ensure any skill dict with keywords has normalized entries
+    for s in skills:
+        if isinstance(s, dict) and "keywords" in s:
+            s["keywords"] = normalize_keywords_list(s.get("keywords", []))
 
     return skills
 
@@ -641,7 +712,10 @@ def transform_evaluation_response(
         all_skills = []
         for skill_category in skills:
             if skill_category.keywords:
-                all_skills.extend(skill_category.keywords)
+                for k in skill_category.keywords:
+                    kt = extract_keyword_text(k)
+                    if kt:
+                        all_skills.append(kt)
         csv_row["total_skills"] = len(all_skills)
         csv_row["skills_list"] = ", ".join(all_skills[:10])  # Top 10 skills
     else:
@@ -813,7 +887,9 @@ def convert_json_resume_to_text(resume_data: JSONResume) -> str:
             if skill.level:
                 text_parts.append(f"  Level: {skill.level}")
             if skill.keywords:
-                text_parts.append(f"  Keywords: {', '.join(skill.keywords)}")
+                # keywords may be list of strings or objects; extract text
+                kw_texts = [extract_keyword_text(k) for k in skill.keywords]
+                text_parts.append(f"  Keywords: {', '.join([t for t in kw_texts if t])}")
 
     if resume_data.projects:
         text_parts.append("\n=== PROJECTS ===")

@@ -1,4 +1,4 @@
-from typing import List, Optional, Dict, Tuple, Any, Protocol, runtime_checkable
+from typing import List, Optional, Dict, Tuple, Any, Protocol, runtime_checkable, Union
 from pydantic import BaseModel, Field, field_validator
 from enum import Enum
 
@@ -125,7 +125,15 @@ class Skill(BaseModel):
 
     name: Optional[str] = None
     level: Optional[str] = None
-    keywords: Optional[List[str]] = None
+    # keywords can be a simple list of strings OR a list of objects with keyword and level
+    keywords: Optional[List[Union[str, "SkillKeyword"]]] = None
+
+
+class SkillKeyword(BaseModel):
+    """Represents a keyword within a skill and its expert level."""
+
+    keyword: str
+    level: Optional[str] = None
 
 
 class Language(BaseModel):

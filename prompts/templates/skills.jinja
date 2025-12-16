@@ -6,15 +6,19 @@ Extract ONLY the skills information from this resume.
 
 --- The input markdown ends here ---
 
-Return ONLY a JSON object with this structure:
+Return ONLY a JSON object with this structure. Note: each keyword must include its own expert level (keyword-wise expert level):
 {
   "skills": [
     {
       "name": "Skill category",
-      "level": null,
-      "keywords": ["Skill 1", "Skill 2"]
+      "level": "Expert Level",
+      "keywords": [
+        { "keyword": "Skill 1", "level": "Expert" },
+        { "keyword": "Skill 2", "level": "Intermediate" }
+      ]
     }
   ]
 }
 
-**IMPORTANT**: Return ONLY valid JSON. Do not include any explanatory text. 
+**IMPORTANT**: Return ONLY valid JSON. Do not include any explanatory text.
+**CRITICAL**: The top-level `level` is the overall skill category expert level and must not be null. Additionally, each item in `keywords` must be an object with `keyword` (string) and `level` (string) fields. Levels for both category `level` and keyword `level` should be one of: "Beginner", "Intermediate", or "Expert" (case-insensitive accepted).
